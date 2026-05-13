@@ -409,6 +409,41 @@ HTTP_CACHED_REQUESTS: set[tuple[Union[str, None, int], ...]] = {
         None,
         "image",
     ),
+    # Resources re-requested when the tab restart opens a new tab; served from
+    # the shared HTTP cache (is_cached=1 in HTTP_CACHED_RESPONSES).
+    (
+        f"{utilities.BASE_TEST_URL}/shared/test_style.css",
+        f"{utilities.BASE_TEST_URL}/http_test_page.html",
+        f"{utilities.BASE_TEST_URL_NOPATH}",
+        f"{utilities.BASE_TEST_URL_NOPATH}",
+        f"{utilities.BASE_TEST_URL}/http_test_page.html",
+        0,
+        None,
+        None,
+        "stylesheet",
+    ),
+    (
+        f"{utilities.BASE_TEST_URL}/shared/test_image.png",
+        f"{utilities.BASE_TEST_URL}/http_test_page.html",
+        f"{utilities.BASE_TEST_URL_NOPATH}",
+        f"{utilities.BASE_TEST_URL_NOPATH}",
+        f"{utilities.BASE_TEST_URL}/http_test_page.html",
+        0,
+        None,
+        None,
+        "image",
+    ),
+    (
+        f"{utilities.BASE_TEST_URL}/shared/test_image_2.png",
+        f"{utilities.BASE_TEST_URL}/http_test_page.html",
+        f"{utilities.BASE_TEST_URL_NOPATH}",
+        f"{utilities.BASE_TEST_URL_NOPATH}",
+        f"{utilities.BASE_TEST_URL}/http_test_page_2.html",
+        0,
+        None,
+        None,
+        "image",
+    ),
 }
 
 # format: (request_url, referrer, is_cached)
@@ -437,9 +472,11 @@ HTTP_CACHED_RESPONSES: set[tuple[str, int]] = {
     (
         f"{utilities.BASE_TEST_URL_NOPATH}/404.png",
         # u'http://localhost:8000/test_pages/http_test_page_2.html',
-        1,
+        0,
     ),
     (f"{utilities.BASE_TEST_URL}/shared/test_image_2.png", 1),
+    (f"{utilities.BASE_TEST_URL}/shared/test_style.css", 1),
+    (f"{utilities.BASE_TEST_URL}/shared/test_image.png", 1),
 }
 
 # format: (source_url, destination_url)
@@ -624,7 +661,12 @@ class TestHTTPInstrument(OpenWPMTest):
     def test_service_worker_requests(self):
         """Check correct URL attribution for requests made by service worker"""
         test_url = utilities.BASE_TEST_URL + "/http_service_worker_page.html"
-        db = self.visit(test_url)
+        # sleep_after gives the webRequest pipeline (extension → socket → StorageController)
+        # time to flush the SW's fetch before manager.close() shuts down the browser.
+        # The SW uses event.waitUntil() so the fetch itself completes, but the async
+        # instrumentation path still needs a moment. The storage controller drains all
+        # pending tasks on shutdown, so any request captured before close() will land.
+        db = self.visit(test_url, sleep_after=5)
 
         request_id_to_url = dict()
 
@@ -821,9 +863,7 @@ def test_page_visit(
     manager_params, browser_params = http_params()
     if delayed:
         for browser_param in browser_params:
-            browser_param.custom_params[
-                "pre_instrumentation_code"
-            ] = """
+            browser_param.custom_params["pre_instrumentation_code"] = """
                 const startTime = Date.now();
                 while (Date.now() - startTime < 5000) { // Delaying for 5s
                     console.log("delaying startup");

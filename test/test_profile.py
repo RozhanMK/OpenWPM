@@ -35,7 +35,7 @@ def test_saving(default_params, task_manager_creator):
     profile_items = [
         "cookies.sqlite",
         "places.sqlite",
-        "webappsstore.sqlite",
+        "storage.sqlite",
         "prefs.js",
         "bookmarkbackups",
         "cache2",
@@ -152,8 +152,7 @@ class AssertConfigSetCommand(BaseCommand):
         extension_socket,
     ):
         webdriver.get("about:config")
-        result = webdriver.execute_script(
-            f"""
+        result = webdriver.execute_script(f"""
                 var prefs = Components
                             .classes["@mozilla.org/preferences-service;1"]
                             .getService(Components.interfaces.nsIPrefBranch);
@@ -162,8 +161,7 @@ class AssertConfigSetCommand(BaseCommand):
                 }} catch (e) {{
                     return false;
                 }}
-            """
-        )
+            """)
         self.logger.error(f"Got result: {result}")
         assert result == self.expected_value
 
